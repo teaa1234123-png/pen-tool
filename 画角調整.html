@@ -21,7 +21,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--m)}
 p{margin:0}.sub{font-size:14px;color:var(--sub)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<h1>画角合わせツール <small class="sub">v12</small></h1>
+<h1>画角合わせツール <small class="sub">v16</small></h1>
 <style>
 main{max-width:760px}
 .set{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}
@@ -188,6 +188,8 @@ function close(b,o,fs,it=0){
   // 片方の端だけ見えている画角：見えている端の位置（端のスペース）を基準に合わせる
   if(A.ends[0].free!==A.ends[1].free){const i=A.ends[0].free?0:1,c=rs.map(r=>{const f=Math.cos(q.a+r-A.a)<0;return{r,f,e:q.ends[f?1-i:i],o:q.ends[f?i:1-i]}}).filter(v=>v.e.free).sort((a,b)=>a.o.free-b.o.free)[0];
     if(c){const ln=R=>Math.abs(R.ends[1].at-R.ends[0].at),iq=c.f?1-i:i;let use2=null,sc=s0;
+      // 角から斜めに出ていく画角か（基準の傾きが45度前後で、中心線が角の近くを通る）
+      const g1=i?-1:1,ux=Math.cos(A.a)*g1,uy=Math.sin(A.a)*g1,K=[ux>0?b.w:0,uy>0?b.h:0],near=Math.abs((K[0]-A.x)*uy-(K[1]-A.y)*ux)<Math.min(b.w,b.h)*.16,diag=near&&Math.abs(Math.atan2(Math.abs(uy),Math.abs(ux))-Math.PI/4)<.38&&!crownDown(b)?{K,u:[Math.sign(ux)*Math.SQRT1_2,Math.sign(uy)*Math.SQRT1_2],iq}:null;
       // 端からの太さの変わり方が最もよく重なる大きさを探す
       const edge=(R,k)=>{const E=R.ends[k].at;return R.prof.map(([p,w])=>[Math.abs(p-E),w]).sort((x,y)=>x[0]-y[0])},pa=edge(A,i),pq=edge(q,iq),La=ln(A),Lq=ln(q),wq=d=>{let l=0,h=pq.length-1;while(l<h){const m=l+h>>1;pq[m][0]<d?l=m+1:h=m}return pq[l][1]};let bc=1e9;
       for(let s=s0*.75;s<s0*1.35;s*=1.01){const L=Math.min(La,Lq*s);let e=0,n=0;for(const [d,w] of pa)if(d>La*.2&&d<L*.97){e+=Math.min(A.W*.4,Math.abs(w-s*wq(d/s)));n++}if(n<15)continue;e=e/n/A.W+(1-L/La)*.6+Math.abs(Math.log(s/s0))*.35;if(e<bc){bc=e;sc=s}}
@@ -199,7 +201,7 @@ function close(b,o,fs,it=0){
       const bs=shape(b,true)||shape(b),os=shape(o,true)||shape(o);if(bs&&os){const C=Math.cos(t.r),S=Math.sin(t.r),e=Math.max(b.w,b.h)*.012,M=box(pts({...b,sh:bs}),p=>p),Q=box(pts({...o,sh:os}),([x,y])=>{x=(x-o.w/2)*t.s;y=(y-o.h/2)*t.s;return[t.x+x*C-y*S,t.y+x*S+y*C]});
         const mv=(m,q,k,z,W)=>{const a=m[k]-m[z]/2>e,c=m[k]+m[z]/2<W-e;return a===c?0:a?m[k]-m[z]/2-(q[k]-q[z]/2):m[k]+m[z]/2-(q[k]+q[z]/2)},lim=v=>Math.max(-.12,Math.min(.12,v/b.w))*b.w;
         t={...t,x:t.x+lim(mv(M,Q,'x','w',b.w)),y:t.y+lim(mv(M,Q,'y','h',b.h))}}
-      return{t,ok:A.q>.3&&q.q>.3}}}
+      return{t,diag,ok:A.q>.3&&q.q>.3}}}
   for(const r of rs){const flip=Math.cos(q.a+r-A.a)<0,F=marks(o,flip);let best=null;
     for(let D=-F.N;D<=F.N;D+=2){const T=place(o,s0,r,q.x,q.y,A.x+D*ST*A.W*co,A.y+D*ST*A.W*si);let ab=0,aa=0,bb=0;
       for(let i=0;i<E.e.length;i++){const u=E.e[i],v=F.e[i-E.N-D+F.N]||0;ab+=u*v;aa+=u*u;bb+=v*v}
@@ -220,8 +222,28 @@ function box(P,f){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const p of P){const [x,y]=f(
 function level(b,o,r0){const P=b.sh.axes,Q=o.sh.axes;if(!P.length||!Q.length)return r0;const half=Math.PI/2,to=Math.round(P[0].a/half)*half;
   const off=(L,z)=>{let s=0,n=0;for(const v of L){let d=norm(v.a-z);if(Math.abs(d)>half)d=norm(d+Math.PI);s+=d*v.len;n+=v.len}return s/n};
   if(Math.abs(off(P,to))>5*Math.PI/180)return r0;return r0-off(Q.map(v=>({a:v.a+r0,len:v.len})),to)}
-function frame(b,o,t){t={...t,r:level(b,o,t.r)};const A=box(pts(b),p=>p),co=Math.cos(t.r),si=Math.sin(t.r),q=box(pts(o),([x,y])=>{x-=o.w/2;y-=o.h/2;return[x*co-y*si,x*si+y*co]});
-  const s=(A.w*q.w+A.h*q.h)/(q.w*q.w+q.h*q.h);return{s,r:t.r,x:A.x-q.x*s,y:A.y-q.y*s}}
+// 天冠（クリップの付いている側）がどちらの端かを見分ける。0か1、分からなければ -1
+// 片端がはっきり細ければ細い方が芯先。キャップ式のように太さが均一なら、クリップの有無（軸に沿って続く筋と色の差）で決める
+function crown(o){if(o.cw!==undefined)return o.cw;const R=rail(o);if(!R||R.prof.length<20)return o.cw=-1;const E=R.ends,L=Math.abs(E[1].at-E[0].at),wd=(k,p,q)=>{const v=R.prof.filter(([t])=>{const d=Math.abs(t-E[k].at);return d>=p&&d<=q}).map(v=>v[1]);return v.length?mid(v):0};
+  const k=o.c.width/o.w,W=o.c.width,H=o.c.height,d=o.px??=o.c.getContext('2d').getImageData(0,0,W,H).data,C=Math.cos(R.a),S=Math.sin(R.a),dir=[Math.sign(E[1].at-E[0].at),Math.sign(E[0].at-E[1].at)];
+  // 端から6〜42%の範囲を軸方向に平均し、幅方向の段差の合計を出す（模様や影は平均で消え、クリップは残る）
+  const lines=(e,p,q)=>{const row=[];for(let j=-26;j<=26;j++){const v=j/26*.8*R.W,c=[0,0,0];let n=0;for(let i=0;i<90;i++){const t=E[e].at+dir[e]*L*(p+(q-p)*i/90),X=Math.round((R.x+t*C-v*S)*k),Y=Math.round((R.y+t*S+v*C)*k);if(X<0||Y<0||X>=W||Y>=H)continue;const z=(Y*W+X)*4;c[0]+=d[z];c[1]+=d[z+1];c[2]+=d[z+2];n++}row.push(n>30?c.map(x=>x/n):null)}
+    let s=0;for(let j=2;j<row.length;j++){const a=row[j-2],b=row[j];if(!a||!b)continue;const l=(b[0]+b[1]+b[2]-a[0]-a[1]-a[2])/3,u=(b[0]-b[2])-(a[0]-a[2]),g=(b[1]-(b[0]+b[2])/2)-(a[1]-(a[0]+a[2])/2);s+=Math.abs(l)*.35+Math.hypot(u,g)}return s};
+  if(E[0].free&&E[1].free){const a=wd(0,L*.015,L*.06),b=wd(1,L*.015,L*.06),r=a/Math.max(1,b);if(r<.6)return o.cw=1;if(r>1/.6)return o.cw=0;
+    const p=lines(0,.06,.42),q=lines(1,.06,.42);o.cs=[p,q];return o.cw=p>q?0:1}
+  const f=E[0].free?0:E[1].free?1:-1;if(f<0)return o.cw=-1;if(wd(f,R.W*.3,R.W*.6)<R.W*.6)return o.cw=1-f; // とがった端＝芯先
+  return o.cw=f} // とがっていない端が見えている
+// 基準が「天冠が下にくるトップ画像」か。その場合は45度にせず、基準の角度に忠実に合わせる
+function crownDown(b){const A=rail(b),c=crown(b);return !!A&&c>=0&&A.ends[c].free&&c===(Math.sin(A.a)>0?1:0)}
+// 全体が斜めに写る画角：中心線を45度にし、下の角（右下か左下）を通す
+function slant(b,o,r0){if(b.sh.axes.length!==1)return null;const A=rail(b),q=rail(o);if(!A||!q)return null;let ux=Math.cos(A.a),uy=Math.sin(A.a);if(uy<0){ux=-ux;uy=-uy}
+  if(Math.abs(Math.atan2(uy,Math.abs(ux))-Math.PI/4)>.38)return null;const K=[ux>0?b.w:0,b.h],u=[Math.sign(ux)*Math.SQRT1_2,Math.SQRT1_2],M=centre(o,0,true);if(!M)return null;
+  const top=crownDown(b),B=top&&(b.cl===undefined?(b.cl=centre(b,0,true)):b.cl);if(top&&!B)return null;
+  let d=norm((top?B.a:Math.atan2(u[1],u[0]))-M.a-r0);if(Math.abs(d)>Math.PI/2)d=norm(d+Math.PI);return{K,u,M,r:norm(r0+d),near:!top&&Math.abs((K[0]-A.x)*uy-(K[1]-A.y)*ux)<Math.min(b.w,b.h)*.2}}
+function frame(b,o,t){const sl=slant(b,o,t.r);t={...t,r:sl?sl.r:level(b,o,t.r)};const A=box(pts(b),p=>p),co=Math.cos(t.r),si=Math.sin(t.r),q=box(pts(o),([x,y])=>{x-=o.w/2;y-=o.h/2;return[x*co-y*si,x*si+y*co]});
+  const s=(A.w*q.w+A.h*q.h)/(q.w*q.w+q.h*q.h),n={s,r:t.r,x:A.x-q.x*s,y:A.y-q.y*s};
+  if(sl&&sl.near){const dx=(sl.M.x-o.w/2)*s,dy=(sl.M.y-o.h/2)*s,X=n.x+dx*co-dy*si-sl.K[0],Y=n.y+dx*si+dy*co-sl.K[1],e=-X*sl.u[1]+Y*sl.u[0];n.x+=e*sl.u[1];n.y-=e*sl.u[0]} // 軸に直角な向きにだけ動かす
+  return n}
 
 // 商品が写真の端で切れている点（ここが画面の中に見えると、ペンが途中で消えて見える）
 function cuts(o){const S=o.gs||(o.gs=shape(o,true)||shape(o));if(!S)return[];if(S.ct)return S.ct;const w=S.m.width,h=S.m.height,k=o.w/w,d=S.m.getContext('2d').getImageData(0,0,w,h).data,P=[],on=(x,y)=>d[(y*w+x)*4+3]>128;
@@ -243,8 +265,8 @@ function extend(b,o,t){const k=96/Math.max(b.w,b.h),c=mk(b.w*k,b.h*k),g=c.getCon
   for(let n=0;n<900;n++)for(let e=0;e<N;e++){const i=n&1?N-1-e:e;if(ok[i])continue;const x=i%W,y=(i/W)|0,a=x?i-1:i,b=x<W-1?i+1:i,f=y?i-W:i,h=y<H-1?i+W:i;for(let c=0;c<3;c++)v[i*3+c]=(v[a*3+c]+v[b*3+c]+v[f*3+c]+v[h*3+c])/4}
   for(let i=0;i<N;i++){for(let c=0;c<3;c++)p[i*4+c]=v[i*3+c];p[i*4+3]=255}g.putImageData(d,0,0);return c}
 // 写真の端をぼかして、延ばした背景になじませる
-function soft(o,src){const hit=new Set(cuts(o).map(p=>p[2])),side=[0,1,2,3].filter(i=>!hit.has(i));const c=mk(o.w,o.h),g=c.getContext('2d'),f=Math.min(o.w,o.h)*.03;g.drawImage(src,0,0,o.w,o.h);g.globalCompositeOperation='destination-out';
-  for(const [x0,y0,x1,y1,x,y,w,h] of side.map(i=>[[0,0,f,0,0,0,f,o.h],[o.w,0,o.w-f,0,o.w-f,0,f,o.h],[0,0,0,f,0,0,o.w,f],[0,o.h,0,o.h-f,0,o.h-f,o.w,f]][i])){const l=g.createLinearGradient(x0,y0,x1,y1);l.addColorStop(0,'#000');l.addColorStop(1,'#0000');g.fillStyle=l;g.fillRect(x,y,w,h)}return c}
+function soft(o,src){const hit={};for(const p of cuts(o)){const v=p[2]<2?p[1]:p[0],h=hit[p[2]]??=[1e9,-1e9];h[0]=Math.min(h[0],v);h[1]=Math.max(h[1],v)}const side=[0,1,2,3];const c=mk(o.w,o.h),g=c.getContext('2d'),f=Math.min(o.w,o.h)*.03;g.drawImage(src,0,0,o.w,o.h);g.globalCompositeOperation='destination-out';
+  for(const [x0,y0,x1,y1,x,y,w,h,i] of side.map(i=>[...[[0,0,f,0,0,0,f,o.h],[o.w,0,o.w-f,0,o.w-f,0,f,o.h],[0,0,0,f,0,0,o.w,f],[0,o.h,0,o.h-f,0,o.h-f,o.w,f]][i],i])){const l=g.createLinearGradient(x0,y0,x1,y1);l.addColorStop(0,'#000');l.addColorStop(1,'#0000');g.fillStyle=l;if(!hit[i])g.fillRect(x,y,w,h);else{const m=f*1.2,p=Math.max(0,hit[i][0]-m),q=hit[i][1]+m;if(i<2){g.fillRect(x,0,w,p);g.fillRect(x,q,w,Math.max(0,o.h-q))}else{g.fillRect(0,y,p,h);g.fillRect(q,y,Math.max(0,o.w-q),h)}}}return c}
 
 // 影を除く・除かないの両方で試し、輪郭がよく重なった方を使う
 function auto(b,o){
@@ -257,10 +279,45 @@ function auto(b,o){
   // 影を除いた方を優先。商品まで消えて短くなったときだけ、除かない方を使う
   const [p,n]=all;best=!n?p:!p?n:n.len.every((l,i)=>l>p.len[i]*.88)?n:p;
   return best||{t:fitT(b,o),ok:false}}
+// ---- 斜めの画角用：中心線をきっちり45度にし、画像の角を通す（右辺と底辺に接する長さが同じになる） ----
+// 全体が写るペン：クリップの出っ張りがある範囲を除き、芯先と天冠の中心を結ぶ線を求める
+function ends2(P,L,top0){const N=P.length,md=(k,i)=>{const v=[];for(let j=Math.max(0,i-3);j<=Math.min(N-1,i+3);j++)v.push(P[j][k]);return v.sort((a,b)=>a-b)[v.length>>1]};
+  let Q=P.map((p,i)=>{const c=md(1,i),w=md(2,i);return{t:p[0],c,w,lo:w/2-c,hi:w/2+c}});const mw=(a,b)=>{const v=Q.slice(a,b).map(q=>q.w);return v.reduce((x,y)=>x+y,0)/v.length},n=Math.max(4,N*.07|0),rev=top0<0?mw(0,n)>mw(N-n,N):top0===0;if(rev)Q.reverse(); // 芯先側から並べる
+  const W=Math.max(...Q.map(q=>q.w)),g=4;let up=null,dn=null;
+  for(let i=g+(N*.2|0);i<N-g;i++)for(const [a,b] of [['lo','hi'],['hi','lo']]){const d=Q[i+g][a]-Q[i-g][a],e=Math.abs(Q[i+g][b]-Q[i-g][b]);if(Math.abs(d)<W*.07||e>Math.abs(d)*.6)continue;if(d>0&&(!up||d>up.d))up={i,d,a};if(d<0&&i>N*.55&&(!dn||d<dn.d))dn={i,d,a}}
+  let z0=N,z1=N;if(up&&dn&&up.a===dn.a&&up.i<dn.i){z0=up.i;z1=dn.i}else if(up&&up.i>N*.3&&!(dn&&dn.a!==up.a&&-dn.d>up.d)){z0=up.i;z1=N}else if(dn){z0=dn.i-(N*.42|0);z1=dn.i}
+  if(up&&dn&&up.a!==dn.a&&dn.i>N*.7){z0=Math.min(up.i,dn.i-(N*.42|0));z1=dn.i}
+  let S=Q.filter((q,i)=>i<z0-g-1||i>z1+g),fit=()=>{let a=0,b=0,c=0,d=0,m=0;for(const q of S){const u=Math.abs(q.t-Q[0].t)/L,w=u<.07||u>.93?14:u<.12||u>.88?3:1;a+=w*q.t;b+=w*q.c;c+=w*q.t*q.t;d+=w*q.t*q.c;m+=w}const k=(m*d-a*b)/(m*c-a*a||1);return{k,c:(b-k*a)/m}};
+  if(S.length<20)return null;let M=fit();const e=S.map(q=>Math.abs(q.c-M.k*q.t-M.c)).sort((a,b)=>a-b),lim=Math.max(3,e[e.length*.8|0]*1.5);S=S.filter(q=>Math.abs(q.c-M.k*q.t-M.c)<=lim);return fit()}
+// くっきりした縁から中心線を求める。クリップで幅が広い所は使わない
+function centre(o,iq,whole){const R=o.rl,k=o.c.width/o.w,W=o.c.width,H=o.c.height,d=o.px??=o.c.getContext('2d').getImageData(0,0,W,H).data,w=R.W*k;let a=R.a,x=R.x*k,y=R.y*k,P;
+  const e0=Math.min(R.ends[0].at,R.ends[1].at)*k,e1=Math.max(R.ends[0].at,R.ends[1].at)*k;
+  for(let n=0;n<4;n++){const C=Math.cos(a),S=Math.sin(a),m=Math.ceil(w*.95);P=[];
+    for(let i=1;i<(whole?300:200);i++){const t=e0+(e1-e0)*i/(whole?300:200),L=[];
+      for(let u=-m;u<=m;u++){const c=[0,0,0];let g=0;for(let e=-2;e<=2;e++){const X=x+(t+e)*C-u*S,Y=y+(t+e)*S+u*C,X0=X|0,Y0=Y|0;if(X<0||Y<0||X0>W-2||Y0>H-2)continue;const fx=X-X0,fy=Y-Y0,p=(Y0*W+X0)*4;g++;for(let b=0;b<3;b++)c[b]+=(d[p+b]*(1-fx)+d[p+4+b]*fx)*(1-fy)+(d[p+W*4+b]*(1-fx)+d[p+W*4+4+b]*fx)*fy}L.push(g===5?c.map(v=>v/5):null)}
+      const G=L.map((c,i)=>{const p=L[i-1],q=L[i+1];return p&&q?Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]):0}),th=Math.max(10,Math.max(...G)*.14);let f=G.findIndex(v=>v>th),b=G.length-1;while(b>=0&&G[b]<=th)b--;
+      // 薄い金色など、境目の弱い縁は「背景と色味が違うか」でも探す（影は背景と同じ色味なので拾わない）
+      const B=o.bg,bb=B[0]**2+B[1]**2+B[2]**2||1,no=L.map(c=>{if(!c)return 0;const k=(c[0]*B[0]+c[1]*B[1]+c[2]*B[2])/bb;return k<.4||Math.hypot(c[0]-k*B[0],c[1]-k*B[1],c[2]-k*B[2])>22?1:0}),run=(i,s)=>no[i]&&no[i+s]&&no[i+2*s]&&no[i+3*s];
+      let fc=-1,bc=-1;for(let i=0;i<no.length-3;i++)if(run(i,1)){fc=i;break}for(let i=no.length-1;i>2;i--)if(run(i,-1)){bc=i;break}
+      const mg=Math.max(...G)*.35;if(fc>=0&&(f<0||fc<f||(whole&&fc-f>w*.03&&G[f]<mg)))f=fc;if(bc>=0&&(bc>b||(whole&&b-bc>w*.03&&G[b]<mg)))b=bc; // 弱い縁で色味が背景と同じなら影とみなす
+      if(f<0||b-f<w*(whole?.2:.5)||!L[f-3]||!L[b+3])continue;while(G[f+1]>G[f])f++;while(G[b-1]>G[b])b--;P.push([t,(f+b)/2-m,b-f])}
+    if(P.length<25)return null;const ws=P.map(p=>p[2]).sort((p,q)=>p-q),lim=ws[ws.length*.35|0]*1.08,Q=P.filter(p=>p[2]<=lim&&p[2]>w*.6),M=whole?ends2(P,e1-e0,crown(o)):line(Q.length>25?Q:P,.35);if(!M)return null;
+    x+=-M.c*S;y+=M.c*C;a+=Math.atan(M.k)}
+  return{a:a+(iq?Math.PI:0),x:x/k,y:y/k}}
+function corner(b,o,a){const{K,u,iq}=a.diag,M=centre(o,iq);if(!M)return null;const r=norm(Math.atan2(u[1],u[0])-M.a),C=Math.cos(r),S=Math.sin(r);
+  o.gs||(o.gs=shape(o,true)||shape(o));const bs=shape(b,true)||shape(b);if(!o.gs||!bs)return null;
+  // 先端側のスペース：左（右）と上（下）の余白の平均を基準に合わせる
+  const open=B=>((u[0]>0?B.x-B.w/2:b.w-B.x-B.w/2)+(u[1]>0?B.y-B.h/2:b.h-B.y-B.h/2))/2,want=open(box(pts({...b,sh:bs}),p=>p)),G=pts({...o,sh:o.gs}),P=cuts(o).map(p=>[p[0],p[1]]);
+  const oe=o.rl.ends[iq?0:1],R=o.rl;if(oe.free)P.push([R.x+oe.at*Math.cos(R.a),R.y+oe.at*Math.sin(R.a)]);
+  const make=(s,g)=>{const dx=(M.x-o.w/2)*s,dy=(M.y-o.h/2)*s,X=dx*C-dy*S,Y=dx*S+dy*C;return{s,r,x:K[0]+g*u[0]-X,y:K[1]+g*u[1]-Y}},on=(t,[x,y])=>{x=(x-o.w/2)*t.s;y=(y-o.h/2)*t.s;return[t.x+x*C-y*S,t.y+x*S+y*C]};
+  const hid=t=>P.every(p=>{const[X,Y]=on(t,p);return X<=1||Y<=1||X>=b.w-1||Y>=b.h-1});let best=null;
+  for(let z=.94;z<2.2;z*=1.01){const s=a.t.s*z,t0=make(s,0),g0=(want-open(box(G,p=>on(t0,p))))*Math.SQRT2;
+    for(let e=-.1;e<.3;e+=.01){const t=make(s,g0+e*b.w);if(!hid(t))continue;const cost=Math.abs(Math.log(z))*1.2+Math.abs(e)*1.5+Math.max(0,lack(b,o,t)-1)/b.w*2;if(!best||cost<best.cost)best={cost,t}}}
+  return best&&best.t}
 function twin(b,o,a){if(!a.mid)return a.t;const A=b.rl,W=A.W,co=Math.cos(A.a),si=Math.sin(A.a),me=strip(b,o,a.t,W);me.H=Math.min(b.w/Math.max(.2,Math.abs(co)),b.h/Math.max(.2,Math.abs(si)))/2;
   for(const F of b.ref??=[]){const m=same(F,me);if(!m)continue;const t=a.t,dx=t.x-A.x,dy=t.y-A.y;let n={s:t.s*m.z,r:t.r,x:A.x+dx*m.z+m.d*co,y:A.y+dy*m.z+m.d*si};return n}
   b.ref.push(me);return a.t}
-async function make(b,f){const o=await load(f),a=auto(b,o),t1=guard(b,o,twin(b,o,a));if(t1.s>a.t.s*1.5)a.ok=false;a.t=t1;const c=mk(b.w,b.h),g=c.getContext('2d');g.fillStyle=`rgb(${o.bg})`;g.fillRect(0,0,c.width,c.height);o.sh=a.o?a.o.sh:shape(o,true)||shape(o);let src=o.im;if(lack(b,o,a.t)>1){g.imageSmoothingQuality='high';g.drawImage(extend(b,o,a.t),0,0,c.width,c.height);src=soft(o,o.im)}paint(g,o,a.t,1,src);if(src!==o.im)src.width=src.height=1;const q=await jpg(c,.95);c.width=c.height=1;if(!q)throw 0;const pre=URL.createObjectURL(await jpg(o.c,.8));return{out:q,url:URL.createObjectURL(q),pre,ok:a.ok,name:f.name.replace(/\.[^.]+$/,'')}}
+async function make(b,f){const o=await load(f),a=auto(b,o),t1=a.diag&&corner(b,o,a)||guard(b,o,twin(b,o,a));if(t1.s>a.t.s*1.5)a.ok=false;a.t=t1;const c=mk(b.w,b.h),g=c.getContext('2d');g.fillStyle=`rgb(${o.bg})`;g.fillRect(0,0,c.width,c.height);o.sh=a.o?a.o.sh:shape(o,true)||shape(o);let src=o.im;if(lack(b,o,a.t)>1){g.imageSmoothingQuality='high';g.drawImage(extend(b,o,a.t),0,0,c.width,c.height);src=soft(o,o.im)}paint(g,o,a.t,1,src);if(src!==o.im)src.width=src.height=1;const q=await jpg(c,.95);c.width=c.height=1;if(!q)throw 0;const pre=URL.createObjectURL(await jpg(o.c,.8));return{out:q,url:URL.createObjectURL(q),pre,ok:a.ok,name:f.name.replace(/\.[^.]+$/,'')}}
 
 const all=()=>sets.flatMap(s=>s.items),free=o=>{URL.revokeObjectURL(o.url);URL.revokeObjectURL(o.pre)};
 // Claudeの外（自分のサイトなど）で開いたときは、iPhoneの共有画面へまとめて渡せる
