@@ -1,8 +1,11 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>画角合わせツール</title>
-<meta name="claude:search" content="最初に基準画像を10個まで選び、基準ごとに加工する画像を選ぶだけで、サイズ・傾き・位置を全自動でそろえる画像加工ツール。仕上がりに加工前の画像をうっすら重ねて変化を確認し、写真へ保存する。手動調整のないシンプルな1画面。写真の位置合わせ、傾き補正、一括加工、batch image alignment。">
+<meta name="claude:search" content="最初に基準画像を10個まで選び、基準ごとに加工する画像を選ぶだけで、サイズ・傾き・位置を全自動でそろえる画像加工ツール。基準画像は端末に保存され、次に開いたときも残る。加工した画像はワンタップで全部消せる。仕上がりに加工前の画像をうっすら重ねて変化を確認し、写真へ保存する。手動調整のないシンプルな1画面。写真の位置合わせ、傾き補正、一括加工、batch image alignment。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="画角合わせ">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--ink:light-dark(#111,#f3f3f3);--sub:light-dark(#555,#b5b5b5);--line:light-dark(#d2d2d2,#444);--soft:light-dark(#f1f1f1,#262626);--c:light-dark(#007ea8,#38bfe8);--m:light-dark(#c4006e,#ff5fb0)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -21,7 +24,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--m)}
 p{margin:0}.sub{font-size:14px;color:var(--sub)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<h1>画角合わせツール <small class="sub">v16</small></h1>
+<h1>画角合わせツール <small class="sub">v17</small></h1>
 <style>
 main{max-width:760px}
 .set{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}
@@ -49,6 +52,7 @@ figcaption{font-size:14px;padding-top:3px;color:var(--sub)}
 <button class="main big" id="save" hidden></button>
 <p class="sub" id="tip" style="margin-bottom:12px" hidden></p>
 <button id="zip" style="width:100%" hidden>全部をZIPファイルで保存</button>
+<button id="clear" class="big" style="margin-top:20px;min-height:60px;font-size:17px" hidden></button>
 </main>
 <script>
 {
@@ -319,6 +323,15 @@ function twin(b,o,a){if(!a.mid)return a.t;const A=b.rl,W=A.W,co=Math.cos(A.a),si
   b.ref.push(me);return a.t}
 async function make(b,f){const o=await load(f),a=auto(b,o),t1=a.diag&&corner(b,o,a)||guard(b,o,twin(b,o,a));if(t1.s>a.t.s*1.5)a.ok=false;a.t=t1;const c=mk(b.w,b.h),g=c.getContext('2d');g.fillStyle=`rgb(${o.bg})`;g.fillRect(0,0,c.width,c.height);o.sh=a.o?a.o.sh:shape(o,true)||shape(o);let src=o.im;if(lack(b,o,a.t)>1){g.imageSmoothingQuality='high';g.drawImage(extend(b,o,a.t),0,0,c.width,c.height);src=soft(o,o.im)}paint(g,o,a.t,1,src);if(src!==o.im)src.width=src.height=1;const q=await jpg(c,.95);c.width=c.height=1;if(!q)throw 0;const pre=URL.createObjectURL(await jpg(o.c,.8));return{out:q,url:URL.createObjectURL(q),pre,ok:a.ok,name:f.name.replace(/\.[^.]+$/,'')}}
 
+// 基準画像はこの端末に保存し、次に開いたときに読み込む（加工する画像は保存しない）
+const DB=(mode,fn)=>new Promise((ok,ng)=>{setTimeout(ng,5000);const q=indexedDB.open('gakaku-kijun',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onerror=q.onblocked=()=>ng(q.error);q.onsuccess=()=>{const t=q.result.transaction('s',mode),x=fn(t.objectStore('s'));t.oncomplete=()=>{q.result.close();ok(x.result)};t.onerror=t.onabort=()=>{q.result.close();ng(t.error)}}});
+const pack=async b=>b.buf??=await(await jpg(b.c,.97)).arrayBuffer();
+async function keep(){try{const v=[];for(const {b} of sets)v.push({w:b.w,h:b.h,bg:b.bg,buf:await pack(b)});await DB('readwrite',s=>s.put(v,'kijun'));navigator.storage?.persist?.().catch(()=>{});return true}catch{return false}}
+async function recall(){let v;try{v=await DB('readonly',s=>s.get('kijun'))}catch{}
+  for(const x of v||[])try{const f=new Blob([x.buf],{type:'image/jpeg'}),im=await open_(f),c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);sets.push({b:{c,w:x.w,h:x.h,bg:x.bg,buf:x.buf,url:URL.createObjectURL(f)},items:[]})}catch{}
+  return sets.length}
+let gone=null; // 直前に消した加工画像（元に戻す用）
+const forget=()=>{if(gone)gone.forEach(l=>l.items.forEach(free));gone=null};
 const all=()=>sets.flatMap(s=>s.items),free=o=>{URL.revokeObjectURL(o.url);URL.revokeObjectURL(o.pre)};
 // Claudeの外（自分のサイトなど）で開いたときは、iPhoneの共有画面へまとめて渡せる
 const file=(o)=>new File([o.out],fname(o),{type:'image/jpeg'});
@@ -328,7 +341,8 @@ function show(){
   $('sets').replaceChildren(...sets.map((s,i)=>{
     const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
     const e=el('section','set'),t=el('div','top'),x=el('button','','この基準を消す'),g=el('div','g');
-    x.disabled=busy;x.onclick=()=>{s.items.forEach(free);URL.revokeObjectURL(s.b.url);sets.splice(i,1);guide();show()};t.append(el('h2','',`基準${i+1}`),x);
+    x.disabled=busy;x.onclick=async()=>{if(!x.dataset.y){x.dataset.y=1;x.textContent='本当に消す（もう一度押す）';x.style.color='var(--m)';setTimeout(()=>{if(x.isConnected){delete x.dataset.y;x.textContent='この基準を消す';x.style.color=''}},4000);return}
+      forget();s.items.forEach(free);URL.revokeObjectURL(s.b.url);sets.splice(i,1);guide();show();await keep()};t.append(el('h2','',`基準${i+1}`),x);
     const fig=(u,cap,cl,al,gh)=>{const f=el('figure',cl==='base'?cl:''),d=el('div','ph'),m=new Image(),c=el('figcaption',cl==='bad'?cl:'',cap);m.src=u;m.alt=al;d.append(m);if(gh){const q=new Image();q.src=gh;q.alt='';q.className='gh';d.append(q)}f.append(d,c);return f};
     g.append(fig(s.b.url,'基準','base',`基準${i+1}`),...s.items.map((o,j)=>fig(o.url,(o.ok?`仕上がり ${j+1}`:`${j+1} ずれているかも`)+(o.saved?'・保存済み':''),o.ok?'':'bad',`基準${i+1}の仕上がり ${j+1}枚目`,ghost==='pre'?o.pre:ghost==='base'?s.b.url:'')));
     const l=el('label','pick add '+(s.items.length?'':'main')+(busy?' off':''),s.items.length?'画像を追加':`基準${i+1}に合わせる画像を選ぶ`),f=document.createElement('input');f.type='file';f.accept='image/*';f.multiple=true;f.id='p'+i;f.disabled=busy;f.onchange=()=>add(s,[...f.files]);l.append(f);
@@ -337,18 +351,21 @@ function show(){
   $('lb').hidden=sets.length>=TOP;$('lbt').textContent=sets.length?'基準画像を追加':'基準画像をまとめて選ぶ';$('lb').classList.toggle('solid',!sets.length);$('lb').classList.toggle('big',!sets.length);$('lb').style.marginBottom='12px';
   $('lb').classList.toggle('off',busy);$('fbase').disabled=busy;
   $('seg').hidden=$('save').hidden=$('tip').hidden=!n;$('zip').hidden=n<2||!dl;
+  $('clear').hidden=!n&&!gone;$('clear').disabled=busy;$('clear').textContent=n?`加工した画像を全部消す（${n}枚）`:'消した画像を元に戻す';
   $('save').textContent=sh?`写真に保存（${n}枚まとめて）`:k?`写真に保存（${n-k+1} / ${n}枚目）`:'もう一度、1枚目から保存';
   $('tip').textContent=(sh?'':'1回押すごとに1枚ずつ保存します。')+'出てきた画面で「画像を保存」を選ぶと、写真に入ります。うっすら重ねた画像は保存されません。';
   $('save').disabled=$('zip').disabled=busy;
   document.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===ghost));
 }
 document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ghost=b.dataset.g;show()});
+$('clear').onclick=()=>{if(all().length){gone=sets.map(s=>({s,items:s.items,ref:s.b.ref}));sets.forEach(s=>{s.items=[];s.b.ref=[]});guide();say('加工した画像を全部消しました。基準画像は残っています。'+$('msg').textContent)}
+  else{gone?.forEach(l=>{if(sets.includes(l.s)){l.s.items=l.items;l.s.b.ref=l.ref}});gone=null;guide()}show();scrollTo(0,0)};
 function guide(){const i=sets.findIndex(s=>!s.items.length);say(!sets.length?'まず、基準画像をまとめて選んでください（10個まで）。':i>=0?`次に、基準${i+1}に合わせる画像を選んでください。`:'全部できました。「写真に保存」を押してください。')}
 $('fbase').onchange=async e=>{const a=[...e.target.files],fs=a.slice(0,TOP-sets.length);if(!a.length)return;busy=true;show();let bad=0,n=0;
   for(const f of fs){say(`読み込み中… ${++n} / ${fs.length}`);try{const b=await load(f);b.im=null;b.url=URL.createObjectURL(await jpg(b.c,.85));sets.push({b,items:[]})}catch{bad++}}
-  e.target.value='';busy=false;guide();
-  const w=(a.length>fs.length?`基準は${TOP}個までなので、${a.length-fs.length}個は入れていません。`:'')+(bad?`${bad}個は読み込めませんでした。`:'');if(w)say(w+$('msg').textContent);show()};
-async function add(s,fs){if(!fs.length)return;busy=true;show();let bad=0,n=0,off=0;
+  e.target.value='';const kept=await keep();busy=false;guide();
+  const w=(kept?'基準画像を保存しました。次に開いたときも残ります。':'基準画像をこの端末に保存できませんでした。閉じると消えます。')+(a.length>fs.length?`基準は${TOP}個までなので、${a.length-fs.length}個は入れていません。`:'')+(bad?`${bad}個は読み込めませんでした。`:'');if(w)say(w+$('msg').textContent);show()};
+async function add(s,fs){if(!fs.length)return;forget();busy=true;show();let bad=0,n=0,off=0;
   for(const f of fs){say(`自動で合わせています… ${++n} / ${fs.length}`);await rest();try{const o=await make(s.b,f);if(!o.ok)off++;s.items.push(o)}catch{bad++}}
   busy=false;guide();const w=(bad?`${bad}枚は読み込めませんでした。`:'')+(off?`${off}枚はずれているかもしれません（赤い文字）。`:'');if(w)say(w+$('msg').textContent);show();
   const i=sets.findIndex(s=>!s.items.length);(i>=0?$('sets').children[i]:$('save')).scrollIntoView({block:'center'})}
@@ -372,6 +389,6 @@ $('save').onclick=async()=>{const a=all();
   try{await p;o.saved=true;const k=a.filter(o=>!o.saved).length;say(k?`あと${k}枚です。続けて「写真に保存」を押してください。`:'最後の1枚まで終わりました。')}catch(e){failed(e)}busy=false;show()};
 $('zip').onclick=async()=>{busy=true;show();try{const a=all();await dl.save({filename:`gakaku_${a.length}mai.zip`,data:await zip(a.map(o=>[fname(o),o.out]))});say('ZIPファイルを保存しました。')}catch(e){failed(e)}busy=false;show()};
 window.claude?.use?.('downloads').then(d=>{dl=d;if(!busy)show()}).catch(()=>{});
-show();
+busy=true;show();recall().then(n=>{busy=false;guide();if(n)say(`前回の基準画像（${n}個）を読み込みました。`+$('msg').textContent);show()});
 }
 </script></body></html>
