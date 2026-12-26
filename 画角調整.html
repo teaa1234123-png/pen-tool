@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>画角合わせツール</title>
-<meta name="claude:search" content="最初に基準画像を10個まで選び、基準ごとに加工する画像を選ぶだけで、サイズ・傾き・位置を全自動でそろえる画像加工ツール。基準画像は端末に保存され、次に開いたときも残る。加工した画像はワンタップで全部消せる。仕上がりに加工前の画像をうっすら重ねて変化を確認し、写真へ保存する。手動調整のないシンプルな1画面。写真の位置合わせ、傾き補正、一括加工、batch image alignment。">
+<meta name="claude:search" content="最初に基準画像を15個まで選び、基準ごとに加工する画像を選ぶだけで、サイズ・傾き・位置を全自動でそろえる画像加工ツール。基準画像は端末に保存され、次に開いたときも残る。加工した画像はワンタップで全部消せる。保存は同じペンの写真ごとにまとめた順番。仕上がりに加工前の画像をうっすら重ねて変化を確認し、写真へ保存する。手動調整のないシンプルな1画面。写真の位置合わせ、傾き補正、一括加工、batch image alignment。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,7 +24,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--m)}
 p{margin:0}.sub{font-size:14px;color:var(--sub)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<h1>画角合わせツール <small class="sub">v17</small></h1>
+<h1>画角合わせツール <small class="sub">v21</small></h1>
 <style>
 main{max-width:760px}
 .set{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}
@@ -43,12 +43,18 @@ figcaption{font-size:14px;padding-top:3px;color:var(--sub)}
 .big{min-height:76px;font-size:19px;border-width:2px;margin-bottom:12px;width:100%}
 .solid{background:var(--c)!important;color:light-dark(#fff,#161616)}
 .off{opacity:.4;pointer-events:none}
+.pens{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 14px}.pens h2{margin:0 0 4px;font-size:18px}
+.pen{border-top:1px solid var(--line);padding:10px 0 12px;margin-top:10px}.pen .top{margin-bottom:6px}.pen b{font-size:16px}
+.strip img.late{outline:3px solid var(--m);outline-offset:-3px}.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.strip img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;background:var(--soft)}
+figure select{width:100%;min-height:44px;margin-top:4px;font-size:16px}
 #msg{font-size:16px;margin:0 0 12px;min-height:26px}
 </style>
-<p id="msg" role="status">まず、基準画像をまとめて選んでください（10個まで）。</p>
+<p id="msg" role="status">まず、基準画像をまとめて選んでください（15個まで）。</p>
 <div class="seg" id="seg" hidden><span class="sub">うっすら重ねる画像</span><button data-g="pre">加工前</button><button data-g="base">基準</button><button data-g="">なし</button></div>
 <div id="sets"></div>
 <label class="pick big solid" id="lb"><span id="lbt">基準画像を選ぶ</span><input type="file" id="fbase" accept="image/*" multiple></label>
+<div class="pens" id="pens" hidden></div>
+<p id="msg2" style="font-size:16px;font-weight:700;margin:0 0 10px" hidden></p>
 <button class="main big" id="save" hidden></button>
 <p class="sub" id="tip" style="margin-bottom:12px" hidden></p>
 <button id="zip" style="width:100%" hidden>全部をZIPファイルで保存</button>
@@ -56,10 +62,10 @@ figcaption{font-size:14px;padding-top:3px;color:var(--sub)}
 </main>
 <script>
 {
-const $=i=>document.getElementById(i),MAX=3000,PV=1000,TOP=10;
+const $=i=>document.getElementById(i),MAX=3000,PV=1000,TOP=15;
 let sets=[],dl=null,busy=false,ghost='pre'; // sets: {b:基準, items:[仕上がり]}
 const mk=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
-const say=t=>$('msg').textContent=t,rest=()=>new Promise(r=>setTimeout(r));
+const say=t=>{$('msg2').textContent=t;say1(t)},say1=t=>$('msg').textContent=t,rest=()=>new Promise(r=>setTimeout(r));
 async function open_(f){const u=URL.createObjectURL(f),im=new Image();try{await new Promise((ok,ng)=>{im.onload=ok;im.onerror=ng;im.src=u});return im}finally{setTimeout(()=>URL.revokeObjectURL(u),4000)}}
 // {c:解析用の縮小画像, w,h:実寸（長辺3000pxまで）}
 async function load(f){const im=await open_(f),W=im.naturalWidth,H=im.naturalHeight,k=Math.min(1,MAX/Math.max(W,H)),w=Math.round(W*k),h=Math.round(H*k),q=Math.min(1,PV/Math.max(w,h)),c=mk(w*q,h*q),g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(im,0,0,c.width,c.height);return{im,c,w,h,bg:edge(small(c,160))}}
@@ -321,38 +327,122 @@ function corner(b,o,a){const{K,u,iq}=a.diag,M=centre(o,iq);if(!M)return null;con
 function twin(b,o,a){if(!a.mid)return a.t;const A=b.rl,W=A.W,co=Math.cos(A.a),si=Math.sin(A.a),me=strip(b,o,a.t,W);me.H=Math.min(b.w/Math.max(.2,Math.abs(co)),b.h/Math.max(.2,Math.abs(si)))/2;
   for(const F of b.ref??=[]){const m=same(F,me);if(!m)continue;const t=a.t,dx=t.x-A.x,dy=t.y-A.y;let n={s:t.s*m.z,r:t.r,x:A.x+dx*m.z+m.d*co,y:A.y+dy*m.z+m.d*si};return n}
   b.ref.push(me);return a.t}
-async function make(b,f){const o=await load(f),a=auto(b,o),t1=a.diag&&corner(b,o,a)||guard(b,o,twin(b,o,a));if(t1.s>a.t.s*1.5)a.ok=false;a.t=t1;const c=mk(b.w,b.h),g=c.getContext('2d');g.fillStyle=`rgb(${o.bg})`;g.fillRect(0,0,c.width,c.height);o.sh=a.o?a.o.sh:shape(o,true)||shape(o);let src=o.im;if(lack(b,o,a.t)>1){g.imageSmoothingQuality='high';g.drawImage(extend(b,o,a.t),0,0,c.width,c.height);src=soft(o,o.im)}paint(g,o,a.t,1,src);if(src!==o.im)src.width=src.height=1;const q=await jpg(c,.95);c.width=c.height=1;if(!q)throw 0;const pre=URL.createObjectURL(await jpg(o.c,.8));return{out:q,url:URL.createObjectURL(q),pre,ok:a.ok,name:f.name.replace(/\.[^.]+$/,'')}}
+async function make(b,f){const o=await load(f),a=auto(b,o),t1=a.diag&&corner(b,o,a)||guard(b,o,twin(b,o,a));if(t1.s>a.t.s*1.5)a.ok=false;a.t=t1;const c=mk(b.w,b.h),g=c.getContext('2d');g.fillStyle=`rgb(${o.bg})`;g.fillRect(0,0,c.width,c.height);o.sh=a.o?a.o.sh:shape(o,true)||shape(o);let src=o.im;if(lack(b,o,a.t)>1){g.imageSmoothingQuality='high';g.drawImage(extend(b,o,a.t),0,0,c.width,c.height);src=soft(o,o.im)}paint(g,o,a.t,1,src);if(src!==o.im)src.width=src.height=1;const q=await jpg(c,.95),kv=Math.min(1,900/Math.max(c.width,c.height)),cv=mk(c.width*kv,c.height*kv),gv=cv.getContext('2d');gv.imageSmoothingQuality='high';gv.drawImage(c,0,0,cv.width,cv.height);const view=canShare()||dl?await jpg(cv,.88):null;cv.width=cv.height=c.width=c.height=1;if(!q)throw 0;const pre=URL.createObjectURL(await jpg(o.c,.8));return{out:q,sig:sign(o),url:URL.createObjectURL(view||q),pre,ok:a.ok,name:f.name.replace(/\.[^.]+$/,'')}}
 
 // 基準画像はこの端末に保存し、次に開いたときに読み込む（加工する画像は保存しない）
 const DB=(mode,fn)=>new Promise((ok,ng)=>{setTimeout(ng,5000);const q=indexedDB.open('gakaku-kijun',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onerror=q.onblocked=()=>ng(q.error);q.onsuccess=()=>{const t=q.result.transaction('s',mode),x=fn(t.objectStore('s'));t.oncomplete=()=>{q.result.close();ok(x.result)};t.onerror=t.onabort=()=>{q.result.close();ng(t.error)}}});
 const pack=async b=>b.buf??=await(await jpg(b.c,.97)).arrayBuffer();
 async function keep(){try{const v=[];for(const {b} of sets)v.push({w:b.w,h:b.h,bg:b.bg,buf:await pack(b)});await DB('readwrite',s=>s.put(v,'kijun'));navigator.storage?.persist?.().catch(()=>{});return true}catch{return false}}
-async function recall(){let v;try{v=await DB('readonly',s=>s.get('kijun'))}catch{}
-  for(const x of v||[])try{const f=new Blob([x.buf],{type:'image/jpeg'}),im=await open_(f),c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);sets.push({b:{c,w:x.w,h:x.h,bg:x.bg,buf:x.buf,url:URL.createObjectURL(f)},items:[]})}catch{}
+let lost=0; // 読み込めなかった前回の基準があるか
+async function recall(){let v;try{v=await DB('readonly',s=>s.get('kijun'))}catch{lost=1}
+  for(const x of v||[])try{const f=new Blob([x.buf],{type:'image/jpeg'}),im=await open_(f),c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);sets.push({b:{c,w:x.w,h:x.h,bg:x.bg,buf:x.buf,url:URL.createObjectURL(f)},items:[]})}catch{lost=1}
   return sets.length}
 let gone=null; // 直前に消した加工画像（元に戻す用）
 const forget=()=>{if(gone)gone.forEach(l=>l.items.forEach(free));gone=null};
 const all=()=>sets.flatMap(s=>s.items),free=o=>{URL.revokeObjectURL(o.url);URL.revokeObjectURL(o.pre)};
 // Claudeの外（自分のサイトなど）で開いたときは、iPhoneの共有画面へまとめて渡せる
-const file=(o)=>new File([o.out],fname(o),{type:'image/jpeg'});
+const file=(o,i=0)=>new File([stamp(o.out,Date.now()+i*1000)],fname(o),{type:'image/jpeg'});
+// 写真アプリで保存した順に並ぶよう、撮影日時の欄に順番どおりの時刻を入れる（画像そのものは変えない）
+function stamp(b,t){const d=new Date(t),p=n=>String(n).padStart(2,'0'),x=`${d.getFullYear()}:${p(d.getMonth()+1)}:${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}\0`;
+  const u=new Uint8Array(110),v=new DataView(u.buffer),W=(o,...a)=>a.forEach((n,i)=>v.setUint16(o+i*2,n)),T=10,at=(o,q)=>[...q].forEach((c,i)=>u[o+i]=c.charCodeAt(0));
+  W(0,0xFFE1,108);at(4,'Exif\0\0');W(T,0x4D4D,42,0,8,1,0x8769,4,0,1,0,26,0,0);W(T+26,2,0x9003,2,0,20,0,56,0x9004,2,0,20,0,76,0,0);at(T+56,x);at(T+76,x);
+  return new Blob([b.slice(0,2),u,b.slice(2)],{type:'image/jpeg'})}
+// 撮影日時。無ければ写真の番号（IMG_1234）を使う
+async function shot(f){try{const a=new TextDecoder('latin1').decode(await f.slice(0,131072).arrayBuffer()).match(/(?:19|20)\d\d:[01]\d:[0-3]\d [0-2]\d:[0-5]\d:[0-5]\d/g);if(a)return a.sort()[0]}catch{}return''}
+// 撮影順に並べ、いろいろな区切り方を試して、一番つじつまの合う分け方を選ぶ
+// 減点：同じペンに足りない画角・重なった画角、ペンが行ったり来たりする回数、同じペンなのに色が違うこと
+function plan(A,S,eq,timed){const h=new Map;S.forEach((a,i)=>a.forEach(o=>h.set(o,i)));const K=S.length,kinds=l=>new Set(l.map(o=>h.get(o))).size;
+  const mean=(o,l)=>{let t=0,n=0;for(const x of l)if(x!==o){t+=dist(o,x);n++}return n?t/n:.3};
+  const T=timed?A.map(o=>{const v=o.t.match(/[0-9]+/g).map(Number);return Date.UTC(v[0],v[1]-1,...v.slice(2))/1000}):null,G=T?T.slice(1).map((t,i)=>t-T[i]):[],med=Math.max(3,[...G].sort((a,b)=>a-b)[(G.length-1)>>1]||0);
+  // 間隔が短いのにペンが替わるのは不自然なので大きく減点。画角ごとに撮っている場合は気にしない
+  const byAngle=A.filter((o,i)=>i&&h.get(o)===h.get(A[i-1])).length>(A.length-1)*.4,turn=i=>byAngle?0:T?.1+.5*(1-Math.min(1,Math.max(0,G[i-1]/med-1)/1.5)):.15;
+  const cost=R=>{let c=0;const w=new Map;R.forEach((l,i)=>{const n=kinds(l);c+=.3*(K-n+l.length-n);l.forEach(o=>{w.set(o,i);c+=mean(o,l)*.5})});for(let i=1;i<A.length;i++)if(w.get(A[i])!==w.get(A[i-1]))c+=turn(i);return c};
+  // 間を空けて一部だけ撮り直した写真：1枚ずつ、画角が足りないペン・色の近いペンへ戻す
+  const pos=new Map(A.map((o,i)=>[o,i]));
+  const back=R=>{const P=R.filter(l=>kinds(l)>K/2).map(l=>[...l]),rest=R.filter(l=>kinds(l)<=K/2).flat();if(!P.length||!rest.length||rest.length>A.length/2)return null;
+    // t[写真][ペン]＝色の差の合計。1枚動かすたびに足し引きする
+    const t=new Map(rest.map(o=>[o,P.map(l=>l.reduce((c,x)=>c+dist(o,x),0))])),num=P.map(l=>l.length),kd=P.map(l=>{const c=Array(K).fill(0);l.forEach(o=>c[h.get(o)]++);return c}),at=new Map;
+    const last=P.map(l=>l.map(x=>pos.get(x))),near=new Map(rest.map(o=>{let b=[-1,-1];last.forEach((l,i)=>l.forEach(p=>{if(p<pos.get(o)&&p>b[0])b=[p,i]}));return[o,b[1]]}));
+    const put=(o,i,v)=>{num[i]+=v;kd[i][h.get(o)]+=v;for(const x of rest)if(x!==o)t.get(x)[i]+=v*dist(x,o);v>0?at.set(o,i):at.delete(o)};
+    const cst=(o,i)=>{const me=at.get(o)===i?1:0,n=num[i]-me;return n?t.get(o)[i]/n+.3*(kd[i][h.get(o)]-me)+(near.get(o)===i?0:.03):9};
+    const todo=new Set(rest);while(todo.size){let b=null;for(const o of todo)for(let i=0;i<P.length;i++){const c=cst(o,i);if(!b||c<b[0])b=[c,o,i]}put(b[1],b[2],1);todo.delete(b[1])}
+    const mv=(o,i)=>{put(o,at.get(o),-1);put(o,i,1)};
+    for(let k=0;k<3;k++){let ch=false;for(const o of rest){let b=at.get(o),c=cst(o,b)-1e-6;P.forEach((_,i)=>{const v=cst(o,i);if(v<c){c=v;b=i}});if(b!==at.get(o)){mv(o,b);ch=true}}
+      for(const a of rest)for(const b of rest)if(a!==b&&h.get(a)===h.get(b)&&at.get(a)!==at.get(b)){const p=at.get(a),q=at.get(b),d=dist(a,b),x=num[p]-1,y=num[q]-1;if(x<1||y<1)continue;
+        if((t.get(a)[q]-d)/y+(t.get(b)[p]-d)/x<t.get(a)[p]/x+t.get(b)[q]/y-1e-6){mv(a,q);mv(b,p);ch=true}}
+      if(!ch)break}
+    rest.forEach(o=>P[at.get(o)].push(o));P.re=new Set(rest);return P};
+  const C=[],add=(R,seg)=>{if(seg&&byAngle)return;C.push([cost(R)+(seg?0:.01),R,seg]);const b=seg&&back(R);if(b)C.push([cost(b),b,seg])};
+  const m=[];S.forEach(a=>a.forEach(o=>(m[o.pen-1]??=[]).push(o)));add(m.filter(Boolean),false);
+  let seen=new Set,g=[];for(const o of A){if(!g.length||seen.has(h.get(o))){g.push([]);seen=new Set}seen.add(h.get(o));g.at(-1).push(o)}add(g,true);
+  if(timed&&A.length>2){const q=[...new Set(G)].sort((a,b)=>a-b);
+    q.map((v,i)=>[i?v/Math.max(3,q[i-1]):0,v]).filter(x=>x[0]>=1.3).sort((a,b)=>b[0]-a[0]).slice(0,12).forEach(([,v])=>{const R=[[A[0]]];G.forEach((x,i)=>x>=v?R.push([A[i+1]]):R.at(-1).push(A[i+1]));add(R,true)})}
+  C.sort((x,y)=>x[0]-y[0]);const W=C[0][1].map(l=>[Math.min(...l.map(o=>pos.get(o))),l]).sort((x,y)=>x[0]-y[0]),a=new Map;W.forEach(([,l],i)=>l.forEach(o=>a.set(o,i+1)));return{a,seg:C[0][2],re:C[0][1].re||new Set}}
+// ペンの色の特徴（背景の色で補正してから、明るさと色みの分布をとる）
+function sign(o){const h=shape(o,true)||shape(o);if(!h)return null;const p=small(o.c,360),m=h.m.getContext('2d').getImageData(0,0,h.m.width,h.m.height).data,b=edge(p),H=new Map;let n=0;
+  const f=v=>{v=Math.min(1,Math.max(0,v));return v<=.04045?v/12.92:((v+.055)/1.055)**2.4},g=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;
+  for(let i=0;i<p.w*p.h;i++)if(m[i*4+3]){const [r,q,u]=[0,1,2].map(k=>f(p.d[i*4+k]/(b[k]||1)*.85)),X=g((.4124*r+.3576*q+.1805*u)/.9505),Y=g(.2126*r+.7152*q+.0722*u),Z=g((.0193*r+.1192*q+.9505*u)/1.089),z=(100/Math.min(116,Math.max(16,116*Y)))**.6,v=[(116*Y-16)/30,500*(X-Y)*z/14,200*(Y-Z)*z/14],a=v.map(Math.floor);
+    for(let k=0;k<8;k++){let w=1,id=0;for(let j=0;j<3;j++){const t=v[j]-a[j],e=k>>j&1;w*=e?t:1-t;id=id*64+a[j]+e+32}H.set(id,(H.get(id)||0)+w)}n++}
+  if(!n)return null;H.forEach((v,k)=>H.set(k,Math.sqrt(v/n)));return H}
+const far=(a,b)=>{if(!a||!b)return.3;let s=1;a.forEach((v,k)=>{const w=b.get(k);if(w)s-=v*w});return s};
+const dist=(a,b)=>{if(a===b)return 0;const m=a.far??=new Map;let v=m.get(b);if(v===undefined)m.set(b,v=far(a.sig,b.sig));return v};
+// 撮影順などで決めた組を出発点に、色が明らかに合わない写真だけを入れ替える。keep＝元の組を尊重する強さ
+function byColor(L,keep){const n=L.length,P=Math.max(0,...L.map(o=>o.pen));if(P<2||L.some(o=>o.sig===undefined))return;
+  const first=L.map(o=>o.pen-1),base=L.map(o=>sets.findIndex(s=>s.items.includes(o))),d=L.map(a=>L.map(b=>dist(a,b))),bs=[...new Set(base)];
+  const cap=bs.map(b=>{const c=Array(P).fill(0);base.forEach((x,i)=>x===b&&c[first[i]]++);return Math.max(...c)});
+  const run=a=>{const N=Array(P).fill(0),W=Array(P).fill(0),S=L.map(()=>Array(P).fill(0));a.forEach((p,i)=>{N[p]++;a.forEach((q,j)=>S[i][q]+=d[i][j])});a.forEach((p,i)=>W[p]+=S[i][p]/2);const bi=base.map(b=>bs.indexOf(b)),Q=bs.map(()=>Array(P).fill(0));a.forEach((p,i)=>Q[bi[i]][p]++);
+    const e=(w,m)=>m>1?2*w/(m-1):m?.3:0,mv=(i,q)=>(L[i].sure??keep)*((q!==first[i])-(a[i]!==first[i]));
+    for(let step=0;step<400;step++){let best=-1e-6,act=null;
+      for(let i=0;i<n;i++)if(!L[i].fix){const p=a[i];
+        for(let j=0;j<i;j++)if(base[i]===base[j]&&a[j]!==p&&!L[j].fix){const q=a[j],g=e(W[p]-S[i][p]+S[j][p]-d[i][j],N[p])-e(W[p],N[p])+e(W[q]-S[j][q]+S[i][q]-d[i][j],N[q])-e(W[q],N[q])+mv(i,q)+mv(j,p);if(g<best){best=g;act=[[i,q],[j,p]]}}
+        for(let q=0;q<P;q++)if(q!==p&&N[p]>1&&Q[bi[i]][q]<cap[bi[i]]){const g=e(W[p]-S[i][p],N[p]-1)-e(W[p],N[p])+e(W[q]+S[i][q],N[q]+1)-e(W[q],N[q])+mv(i,q);if(g<best){best=g;act=[[i,q]]}}}
+      if(!act)break;for(const [i,q] of act){const p=a[i];W[p]-=S[i][p];N[p]--;for(let k=0;k<n;k++){S[k][p]-=d[k][i];S[k][q]+=d[k][i]}W[q]+=S[i][q];N[q]++;Q[bi[i]][p]--;Q[bi[i]][q]++;a[i]=q}}
+    return[W.reduce((t,w,p)=>t+e(w,N[p]),0)+a.reduce((t,p,i)=>t+(p!==first[i]?L[i].sure??keep:0),0),a]};
+  let win=run([...first]);
+  // 出発点を変えても試す：ある基準の写真を見本に、ほかの基準の写真を色の近い順に割り当てる
+  for(const b of bs){const a=[...first],done=new Set([b]);if(new Set(a.filter((_,i)=>base[i]===b)).size<P)continue;
+    for(const c of bs)if(!done.has(c)){const I=[...a.keys()].filter(i=>base[i]===c&&!L[i].fix),slot=I.map(i=>first[i]),R=[];
+      const cost=(i,p)=>{let t=0,m=0;a.forEach((q,j)=>{if(q===p&&done.has(base[j])){t+=d[i][j];m++}});return m?t/m:.3};
+      I.forEach(i=>[...new Set(slot)].forEach(p=>R.push([cost(i,p),i,p])));R.sort((x,y)=>x[0]-y[0]);const used=new Set;for(const [,i,p] of R){const k=slot.indexOf(p);if(used.has(i)||k<0)continue;used.add(i);slot[k]=-1;a[i]=p}done.add(c)}
+    const t=run(a);if(t[0]<win[0]-1e-6)win=t}
+  // 番号は、元の組の並び（撮影順）に合わせて振り直す
+  if(!L.some(o=>o.fix)){const m=[...Array(P).keys()].map(p=>{const v=win[1].flatMap((q,i)=>q===p?[first[i]]:[]).sort((x,y)=>x-y);return[v.length?v[v.length>>1]:1e9,p]}).sort((x,y)=>x[0]-y[0]);L.forEach((o,i)=>o.pen=1+m.findIndex(x=>x[1]===win[1][i]))}else L.forEach((o,i)=>o.pen=win[1][i]+1)}
+// 同じペンの写真をまとめる。全基準が同じ枚数なら「各基準の n 番目」が n 本目のペン
+let how='';
+let memo='',uid=0;
+function assign(){const L=all(),now=sets.map(s=>s.items.map(o=>(o.id??=++uid)+':'+(o.fix||'')).join()).join('|');if(now===memo)return;memo=now;const num=o=>/^IMG[_ -]?(\d{4,})/i.exec(o.name)?.[1];let key=null;how='pick';
+  if(L.length&&L.every(o=>o.t)){key=o=>o.t;how='time'}else if(L.length&&L.every(num)){key=num;how='num'}
+  const by=(a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:(num(a)||0)-(num(b)||0),S=sets.filter(s=>s.items.length).map(s=>key?[...s.items].sort(by):s.items);if(!S.length)return;
+  const cnt={};S.forEach(a=>cnt[a.length]=(cnt[a.length]||0)+1);const M=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||b-a)[0],eq=S.every(a=>a.length%M===0);
+  S.forEach(a=>a.forEach((o,i)=>o.pen=1+(eq?Math.floor(i/(a.length/M)):i)));
+  let keep=.1;L.forEach(o=>{delete o.sure;o.late=false});if(key&&S.length>1){const g=plan([...L].sort(by),S,eq,how==='time');g.a.forEach((p,o)=>{o.pen=p;o.sure=g.seg?g.re.has(o)?.2:1:undefined;o.late=g.seg&&g.re.has(o)});keep=how==='time'?(g.seg?.6:.4):.3}
+  // 手で直した番号があれば、あとから足した写真もその番号に合わせる
+  if(L.some(o=>o.fix)){const g=new Map;L.forEach(o=>g.has(o.pen)?g.get(o.pen).push(o):g.set(o.pen,[o]));let top=Math.max(...L.map(o=>o.fix||0));for(const l of g.values()){const c={};l.forEach(o=>{if(o.fix)c[o.fix]=(c[o.fix]||0)+1});const k=Object.keys(c).sort((x,y)=>c[y]-c[x])[0],n=k?+k:++top;l.forEach(o=>o.pen=o.fix||n)}}
+  byColor(L,keep)}
+const pens=()=>{const m=new Map;all().forEach(o=>m.has(o.pen)?m.get(o.pen).push(o):m.set(o.pen,[o]));return new Map([...m].sort((a,b)=>a[0]-b[0]))};
+const order=()=>[...pens().values()].flat();
 const canShare=()=>{try{return !window.claude&&!!navigator.canShare?.({files:[new File(['a'],'a.jpg',{type:'image/jpeg'})]})}catch{return false}};
-const fname=o=>{const i=sets.findIndex(s=>s.items.includes(o)),j=sets[i].items.indexOf(o),p=n=>String(n+1).padStart(2,'0');return`${p(i)}-${p(j)}_${o.name.replace(/[^\p{L}\p{N}._-]+/gu,'_').slice(0,60)}.jpg`};
+const fname=o=>{const p=n=>String(n).padStart(2,'0');return`pen${p(o.pen)}-${p(pens().get(o.pen).indexOf(o)+1)}_${o.name.replace(/[^\p{L}\p{N}._-]+/gu,'_').slice(0,60)}.jpg`};
 function show(){
+  assign();const P=pens(),last=Math.max(0,...P.keys());
   $('sets').replaceChildren(...sets.map((s,i)=>{
     const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
     const e=el('section','set'),t=el('div','top'),x=el('button','','この基準を消す'),g=el('div','g');
     x.disabled=busy;x.onclick=async()=>{if(!x.dataset.y){x.dataset.y=1;x.textContent='本当に消す（もう一度押す）';x.style.color='var(--m)';setTimeout(()=>{if(x.isConnected){delete x.dataset.y;x.textContent='この基準を消す';x.style.color=''}},4000);return}
       forget();s.items.forEach(free);URL.revokeObjectURL(s.b.url);sets.splice(i,1);guide();show();await keep()};t.append(el('h2','',`基準${i+1}`),x);
     const fig=(u,cap,cl,al,gh)=>{const f=el('figure',cl==='base'?cl:''),d=el('div','ph'),m=new Image(),c=el('figcaption',cl==='bad'?cl:'',cap);m.src=u;m.alt=al;d.append(m);if(gh){const q=new Image();q.src=gh;q.alt='';q.className='gh';d.append(q)}f.append(d,c);return f};
-    g.append(fig(s.b.url,'基準','base',`基準${i+1}`),...s.items.map((o,j)=>fig(o.url,(o.ok?`仕上がり ${j+1}`:`${j+1} ずれているかも`)+(o.saved?'・保存済み':''),o.ok?'':'bad',`基準${i+1}の仕上がり ${j+1}枚目`,ghost==='pre'?o.pre:ghost==='base'?s.b.url:'')));
+    g.append(fig(s.b.url,'基準','base',`基準${i+1}`),...s.items.map((o,j)=>{const f=fig(o.url,(o.ok?`仕上がり ${j+1}`:`${j+1} ずれているかも`)+(o.saved?'・保存済み':''),o.ok?'':'bad',`基準${i+1}の仕上がり ${j+1}枚目`,ghost==='pre'?o.pre:ghost==='base'?s.b.url:''),q=el('select');q.setAttribute('aria-label',`基準${i+1}の仕上がり ${j+1} のペン`);for(let k=1;k<=last+1;k++)q.append(new Option(k>last?`新しいペン（${k}）`:`ペン${k}`,k,false,k===o.pen));q.disabled=busy;q.onchange=()=>{all().forEach(x=>x.fix=x.pen);o.fix=+q.value;show()};f.append(q);return f}));
     const l=el('label','pick add '+(s.items.length?'':'main')+(busy?' off':''),s.items.length?'画像を追加':`基準${i+1}に合わせる画像を選ぶ`),f=document.createElement('input');f.type='file';f.accept='image/*';f.multiple=true;f.id='p'+i;f.disabled=busy;f.onchange=()=>add(s,[...f.files]);l.append(f);
     e.append(t,g,l);return e}));
-  const a=all(),n=a.length,k=a.filter(o=>!o.saved).length,sh=canShare();
+  const a=order(),n=a.length,k=a.filter(o=>!o.saved).length,sh=canShare(),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+  $('pens').hidden=!n;$('pens').replaceChildren(el('h2','','保存する順番（ペンごと）'),el('p','sub',{time:'撮影した日時と間隔',num:'写真の番号',pick:'選んだ順番'}[how]+'とペンの色から、同じペンをまとめました。違うときは、上の仕上がりの下にある「ペン」の番号を変えてください。'+(a.some(o=>o.late&&!o.fix)?'赤い枠は、間を空けて撮り直したと判断した写真です。ペンが合っているか確認してください。':'')),...[...P].map(([p,l])=>{const d=el('div','pen'),t=el('div','top'),q=el('div','strip');t.append(el('b','',`ペン${p}（${l.length}枚）${l.every(o=>o.saved)?'・保存済み':''}`));
+    if(sh&&P.size>1){const b=el('button','','このペンだけ保存');b.disabled=busy;b.onclick=()=>give(l);t.append(b)}
+    q.append(...l.map(o=>{const m=new Image();m.src=o.url;m.alt=`基準${sets.findIndex(s=>s.items.includes(o))+1}`;if(o.late&&!o.fix)m.className='late';return m}));d.append(t,q);return d}));
   $('lb').hidden=sets.length>=TOP;$('lbt').textContent=sets.length?'基準画像を追加':'基準画像をまとめて選ぶ';$('lb').classList.toggle('solid',!sets.length);$('lb').classList.toggle('big',!sets.length);$('lb').style.marginBottom='12px';
   $('lb').classList.toggle('off',busy);$('fbase').disabled=busy;
-  $('seg').hidden=$('save').hidden=$('tip').hidden=!n;$('zip').hidden=n<2||!dl;
+  $('seg').hidden=$('save').hidden=$('tip').hidden=$('msg2').hidden=!n;$('zip').hidden=n<2||!dl;
   $('clear').hidden=!n&&!gone;$('clear').disabled=busy;$('clear').textContent=n?`加工した画像を全部消す（${n}枚）`:'消した画像を元に戻す';
-  $('save').textContent=sh?`写真に保存（${n}枚まとめて）`:k?`写真に保存（${n-k+1} / ${n}枚目）`:'もう一度、1枚目から保存';
+  $('save').textContent=sh?`写真に保存（全部・${n}枚）`:k?`写真に保存（ペン${a.find(o=>!o.saved).pen}・${n-k+1} / ${n}枚目）`:'もう一度、1枚目から保存';
   $('tip').textContent=(sh?'':'1回押すごとに1枚ずつ保存します。')+'出てきた画面で「画像を保存」を選ぶと、写真に入ります。うっすら重ねた画像は保存されません。';
   $('save').disabled=$('zip').disabled=busy;
   document.querySelectorAll('[data-g]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===ghost));
@@ -360,13 +450,13 @@ function show(){
 document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ghost=b.dataset.g;show()});
 $('clear').onclick=()=>{if(all().length){gone=sets.map(s=>({s,items:s.items,ref:s.b.ref}));sets.forEach(s=>{s.items=[];s.b.ref=[]});guide();say('加工した画像を全部消しました。基準画像は残っています。'+$('msg').textContent)}
   else{gone?.forEach(l=>{if(sets.includes(l.s)){l.s.items=l.items;l.s.b.ref=l.ref}});gone=null;guide()}show();scrollTo(0,0)};
-function guide(){const i=sets.findIndex(s=>!s.items.length);say(!sets.length?'まず、基準画像をまとめて選んでください（10個まで）。':i>=0?`次に、基準${i+1}に合わせる画像を選んでください。`:'全部できました。「写真に保存」を押してください。')}
+function guide(){const i=sets.findIndex(s=>!s.items.length);say(!sets.length?'まず、基準画像をまとめて選んでください（15個まで）。':i>=0?`次に、基準${i+1}に合わせる画像を選んでください。`:'全部できました。「写真に保存」を押してください。')}
 $('fbase').onchange=async e=>{const a=[...e.target.files],fs=a.slice(0,TOP-sets.length);if(!a.length)return;busy=true;show();let bad=0,n=0;
   for(const f of fs){say(`読み込み中… ${++n} / ${fs.length}`);try{const b=await load(f);b.im=null;b.url=URL.createObjectURL(await jpg(b.c,.85));sets.push({b,items:[]})}catch{bad++}}
   e.target.value='';const kept=await keep();busy=false;guide();
   const w=(kept?'基準画像を保存しました。次に開いたときも残ります。':'基準画像をこの端末に保存できませんでした。閉じると消えます。')+(a.length>fs.length?`基準は${TOP}個までなので、${a.length-fs.length}個は入れていません。`:'')+(bad?`${bad}個は読み込めませんでした。`:'');if(w)say(w+$('msg').textContent);show()};
 async function add(s,fs){if(!fs.length)return;forget();busy=true;show();let bad=0,n=0,off=0;
-  for(const f of fs){say(`自動で合わせています… ${++n} / ${fs.length}`);await rest();try{const o=await make(s.b,f);if(!o.ok)off++;s.items.push(o)}catch{bad++}}
+  for(const f of fs){say(`自動で合わせています… ${++n} / ${fs.length}`);await rest();try{const o=await make(s.b,f);o.t=await shot(f);if(!o.ok)off++;s.items.push(o)}catch{bad++}}
   busy=false;guide();const w=(bad?`${bad}枚は読み込めませんでした。`:'')+(off?`${off}枚はずれているかもしれません（赤い文字）。`:'');if(w)say(w+$('msg').textContent);show();
   const i=sets.findIndex(s=>!s.items.length);(i>=0?$('sets').children[i]:$('save')).scrollIntoView({block:'center'})}
 
@@ -380,15 +470,16 @@ async function zip(fs){ // 無圧縮ZIP
   const z=new DataView(new ArrayBuffer(22));z.setUint32(0,0x06054b50,true);z.setUint16(8,fs.length,true);z.setUint16(10,fs.length,true);z.setUint32(12,dl_,true);z.setUint32(16,at,true);
   return new Blob([...parts,...dir,z.buffer],{type:'application/zip'})}
 
-const failed=e=>say(e?.code==='declined'||e?.name==='AbortError'?'保存をやめました。':'保存できませんでした。仕上がり画像を長押しして保存してください。');
-$('save').onclick=async()=>{const a=all();
-  if(canShare()){try{await navigator.share({files:a.map(file)});a.forEach(o=>o.saved=true);say('共有画面を閉じました。写真アプリで確認してください。')}catch(e){failed(e)}show();return}
+const failed=(e,n)=>say(e?.code==='declined'||e?.name==='AbortError'?'保存をやめました。':e?.name==='InvalidStateError'?'前の保存画面がまだ終わっていません。少し待ってから、もう一度押してください。':canShare()?(n>1&&pens().size>1?'まとめて保存できませんでした。「このペンだけ保存」で、ペンごとに分けて保存してください。':'保存できませんでした。もう一度押してください。'):'保存できませんでした。もう一度押すか、仕上がり画像を長押しして保存してください。');
+async function give(a){try{await navigator.share({files:a.map(file)});a.forEach(o=>o.saved=true);say('共有画面を閉じました。写真アプリで確認してください。')}catch(e){failed(e,a.length)}show()}
+$('save').onclick=async()=>{const a=order();
+  if(canShare())return give(a);
   if(!dl){say('この画面では保存ボタンが使えません。仕上がり画像を長押しして保存してください。');scrollTo(0,0);return}
   if(a.every(o=>o.saved))a.forEach(o=>o.saved=false);const o=a.find(o=>!o.saved);
-  const p=dl.save({filename:fname(o),data:o.out});busy=true;show();
+  const p=dl.save({filename:fname(o),data:stamp(o.out,Date.now())});busy=true;show();
   try{await p;o.saved=true;const k=a.filter(o=>!o.saved).length;say(k?`あと${k}枚です。続けて「写真に保存」を押してください。`:'最後の1枚まで終わりました。')}catch(e){failed(e)}busy=false;show()};
-$('zip').onclick=async()=>{busy=true;show();try{const a=all();await dl.save({filename:`gakaku_${a.length}mai.zip`,data:await zip(a.map(o=>[fname(o),o.out]))});say('ZIPファイルを保存しました。')}catch(e){failed(e)}busy=false;show()};
+$('zip').onclick=async()=>{busy=true;show();try{const a=order();await dl.save({filename:`gakaku_${a.length}mai.zip`,data:await zip(a.map(o=>[fname(o),o.out]))});say('ZIPファイルを保存しました。')}catch(e){failed(e)}busy=false;show()};
 window.claude?.use?.('downloads').then(d=>{dl=d;if(!busy)show()}).catch(()=>{});
-busy=true;show();recall().then(n=>{busy=false;guide();if(n)say(`前回の基準画像（${n}個）を読み込みました。`+$('msg').textContent);show()});
+busy=true;show();recall().then(n=>{busy=false;guide();if(n)say(`前回の基準画像（${n}個）を読み込みました。`+$('msg').textContent);if(lost)say('前回の基準画像を読み込めませんでした。アプリを閉じて、もう一度開いてください。このまま基準画像を選び直すと、新しい内容で保存されます。');show()});
 }
 </script></body></html>
